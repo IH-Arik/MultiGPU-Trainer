@@ -1,0 +1,5 @@
+# Desktop GUI host
+pywebview>=5.0
+
+# Optional: build standalone Windows executable via `pyinstaller MultiGPUTrainer.spec`
+pyinstaller>=6.0
