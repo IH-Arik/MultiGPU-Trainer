@@ -1,0 +1,884 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MultiGPU Trainer</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --page:        #0b0c0e;
+    --surface-1:   #16181c;
+    --surface-2:   #1c1f24;
+    --card:        rgba(255,255,255,0.035);
+    --card-border: rgba(255,255,255,0.08);
+    --text-primary:   #ffffff;
+    --text-secondary: #c3c2b7;
+    --text-muted:     #898781;
+    --gridline:    #2c2c2a;
+    --baseline:    #383835;
+
+    /* categorical (dark column, palette.md order) */
+    --c-blue:    #3987e5;
+    --c-green:   #008300;
+    --c-magenta: #d55181;
+    --c-yellow:  #c98500;
+    --c-aqua:    #199e70;
+    --c-orange:  #d95926;
+    --c-violet:  #9085e9;
+    --c-red:     #e66767;
+
+    --status-good:     #0ca30c;
+    --status-warning:  #fab219;
+    --status-serious:  #ec835a;
+    --status-critical: #d03b3b;
+
+    --accent-a: var(--c-aqua);
+    --accent-b: var(--c-blue);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--text-primary);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ambient animated background */
+  .bg-blob {
+    position: fixed; border-radius: 50%; filter: blur(90px);
+    pointer-events: none; z-index: 0; opacity: 0.14;
+  }
+  .bg-blob.a { width: 560px; height: 560px; background: var(--c-aqua); top: -160px; left: -120px;
+    animation: drift1 26s ease-in-out infinite alternate; }
+  .bg-blob.b { width: 480px; height: 480px; background: var(--c-violet); bottom: -140px; right: -100px;
+    animation: drift2 32s ease-in-out infinite alternate; }
+  @keyframes drift1 { from { transform: translate(0,0) scale(1); } to { transform: translate(60px,40px) scale(1.08); } }
+  @keyframes drift2 { from { transform: translate(0,0) scale(1); } to { transform: translate(-50px,-30px) scale(1.1); } }
+
+  .app { position: relative; z-index: 1; display: flex; height: 100vh; }
+
+  /* ── sidebar ─────────────────────────────────────────────── */
+  .sidebar {
+    width: 216px; flex: none; padding: 20px 14px;
+    display: flex; flex-direction: column; gap: 4px;
+    border-right: 1px solid var(--card-border);
+    background: rgba(255,255,255,0.015);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 6px 10px 22px; }
+  .brand-icon {
+    width: 34px; height: 34px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent-a), var(--accent-b));
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px; box-shadow: 0 4px 16px rgba(57,135,229,0.35);
+  }
+  .brand-text { font-weight: 650; font-size: 14.5px; letter-spacing: .2px; }
+  .brand-sub { font-size: 10.5px; color: var(--text-muted); margin-top: 1px; }
+
+  .nav-item {
+    display: flex; align-items: center; gap: 11px; padding: 10px 12px;
+    border-radius: 12px; cursor: pointer; color: var(--text-secondary);
+    font-size: 13.3px; font-weight: 500; user-select: none;
+    transition: background .18s ease, color .18s ease, transform .12s ease;
+    position: relative;
+  }
+  .nav-item svg { width: 17px; height: 17px; flex: none; opacity: .85; }
+  .nav-item:hover { background: rgba(255,255,255,0.05); color: var(--text-primary); }
+  .nav-item.active {
+    background: linear-gradient(90deg, rgba(57,135,229,0.18), rgba(25,158,112,0.10));
+    color: var(--text-primary);
+  }
+  .nav-item.active::before {
+    content: ""; position: absolute; left: -14px; top: 8px; bottom: 8px; width: 3px;
+    border-radius: 3px; background: linear-gradient(180deg, var(--accent-a), var(--accent-b));
+  }
+
+  .sidebar-foot { margin-top: auto; padding: 10px; }
+  .peer-chip {
+    display: flex; align-items: center; gap: 8px; padding: 9px 10px;
+    border-radius: 12px; background: var(--card); border: 1px solid var(--card-border);
+    font-size: 11.5px; color: var(--text-secondary);
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); flex: none; }
+  .dot.on { background: var(--status-good); box-shadow: 0 0 8px var(--status-good); }
+  .dot.pulse { animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(12,163,12,.55);} 50% { box-shadow: 0 0 0 5px rgba(12,163,12,0);} }
+
+  /* ── main ────────────────────────────────────────────────── */
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 18px 26px; border-bottom: 1px solid var(--card-border);
+  }
+  .page-title { font-size: 17px; font-weight: 650; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 7px; padding: 6px 13px;
+    border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: rgba(137,135,129,0.16); color: var(--text-secondary);
+    transition: background .25s ease, color .25s ease;
+  }
+  .badge.running { background: rgba(12,163,12,0.16); color: #7be07b; }
+  .badge.warn    { background: rgba(250,178,25,0.16); color: #ffcf6b; }
+  .badge.error   { background: rgba(208,59,59,0.18); color: #ff9d9d; }
+
+  .pages { flex: 1; overflow-y: auto; padding: 22px 26px 30px; }
+  .page { display: none; animation: fadeUp .28s ease; }
+  .page.active { display: block; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+  .card {
+    background: var(--card); border: 1px solid var(--card-border); border-radius: 18px;
+    padding: 18px 20px; backdrop-filter: blur(18px);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.25);
+  }
+  .card + .card { margin-top: 16px; }
+  .card-title {
+    font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: .07em;
+    color: var(--text-muted); margin-bottom: 14px;
+  }
+
+  .grid { display: grid; gap: 14px; }
+  .grid-2 { grid-template-columns: 1fr 1fr; }
+  .grid-4 { grid-template-columns: repeat(4, 1fr); }
+
+  label.field-label { display: block; font-size: 11.5px; color: var(--text-muted); margin-bottom: 5px; font-weight: 550; }
+  .field { margin-bottom: 12px; }
+  input[type=text], input[type=number], select {
+    width: 100%; padding: 9px 11px; border-radius: 10px; font-size: 13px;
+    background: var(--surface-2); border: 1px solid var(--card-border); color: var(--text-primary);
+    outline: none; transition: border-color .15s ease, box-shadow .15s ease;
+    font-family: inherit;
+  }
+  input[type=text]:focus, input[type=number]:focus, select:focus {
+    border-color: var(--accent-b); box-shadow: 0 0 0 3px rgba(57,135,229,0.18);
+  }
+  .field-row { display: flex; gap: 10px; }
+  .field-row .field { flex: 1; }
+  .path-row { display: flex; gap: 8px; }
+  .path-row input { flex: 1; }
+
+  .checkrow { display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: var(--text-secondary); margin-top: 8px; user-select: none; cursor: pointer; }
+  .checkrow input { accent-color: var(--accent-b); width: 15px; height: 15px; }
+
+  button {
+    font-family: inherit; cursor: pointer; border: none; border-radius: 12px;
+    font-size: 13px; font-weight: 600; padding: 10px 18px;
+    transition: transform .12s ease, filter .15s ease, box-shadow .15s ease, opacity .15s ease;
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  button:active { transform: scale(.97); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent-a), var(--accent-b)); color: #fff;
+    box-shadow: 0 6px 18px rgba(57,135,229,0.30);
+  }
+  .btn-primary:not(:disabled):hover { filter: brightness(1.1); box-shadow: 0 8px 22px rgba(57,135,229,0.42); }
+  .btn-danger { background: rgba(208,59,59,0.16); color: #ff9d9d; border: 1px solid rgba(208,59,59,0.35); }
+  .btn-danger:not(:disabled):hover { background: rgba(208,59,59,0.26); }
+  .btn-ghost { background: var(--surface-2); color: var(--text-secondary); border: 1px solid var(--card-border); }
+  .btn-ghost:not(:disabled):hover { color: var(--text-primary); border-color: rgba(255,255,255,0.18); }
+  .btn-sm { padding: 7px 13px; font-size: 12px; border-radius: 9px; }
+
+  /* progress */
+  .progress-track {
+    height: 10px; border-radius: 999px; background: var(--surface-2); overflow: hidden; position: relative;
+    border: 1px solid var(--card-border);
+  }
+  .progress-fill {
+    height: 100%; width: 0%; border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent-a), var(--accent-b));
+    transition: width .35s cubic-bezier(.4,0,.2,1);
+    position: relative; overflow: hidden;
+  }
+  .progress-fill::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,0.35) 50%, transparent 70%);
+    background-size: 200% 100%; animation: shimmer 1.6s linear infinite;
+  }
+  @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -50% 0; } }
+
+  .stat-row { display: flex; gap: 26px; flex-wrap: wrap; margin-bottom: 14px; }
+  .stat { min-width: 90px; }
+  .stat-label { font-size: 10.5px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 3px; }
+  .stat-value { font-size: 15px; font-weight: 650; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+
+  /* log */
+  .log-box {
+    height: 300px; overflow-y: auto; background: var(--page); border-radius: 12px;
+    padding: 12px 14px; font-family: "Cascadia Code", Consolas, ui-monospace, monospace;
+    font-size: 12px; line-height: 1.55; border: 1px solid var(--card-border);
+    user-select: text; cursor: text;
+  }
+  .log-box .log-line { user-select: text; }
+  .log-line { white-space: pre-wrap; word-break: break-word; animation: fadeIn .18s ease; color: var(--text-secondary); }
+  .log-line.error { color: #ff9d9d; }
+  .log-line.warn { color: #ffcf6b; }
+  .log-line.ok { color: #7be0b0; }
+  .log-line.cmd { color: var(--text-muted); }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  /* charts */
+  .chart-wrap { position: relative; }
+  svg.chart { width: 100%; display: block; overflow: visible; }
+  .chart-legend { display: flex; gap: 16px; margin-bottom: 8px; font-size: 11.5px; color: var(--text-secondary); }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .legend-swatch { width: 9px; height: 9px; border-radius: 3px; }
+  .chart-tooltip {
+    position: absolute; pointer-events: none; background: var(--surface-2);
+    border: 1px solid var(--card-border); border-radius: 8px; padding: 6px 10px;
+    font-size: 11.5px; color: var(--text-primary); box-shadow: 0 6px 18px rgba(0,0,0,.4);
+    opacity: 0; transition: opacity .12s ease; white-space: nowrap; z-index: 5;
+    font-variant-numeric: tabular-nums;
+  }
+  .chart-value {
+    position: absolute; top: 0; right: 0; font-size: 15px; font-weight: 650;
+    font-variant-numeric: tabular-nums; color: var(--text-primary);
+  }
+
+  /* tables */
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em;
+       color: var(--text-muted); padding: 8px 10px; border-bottom: 1px solid var(--card-border); font-weight: 600; }
+  td { padding: 9px 10px; border-bottom: 1px solid rgba(255,255,255,0.04); color: var(--text-secondary); }
+  tr.row:hover td { background: rgba(255,255,255,0.025); color: var(--text-primary); }
+  tr.row { cursor: pointer; transition: background .12s ease; }
+  tr.row.selected td { background: rgba(57,135,229,0.10); }
+
+  ::-webkit-scrollbar { width: 9px; height: 9px; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 6px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  /* toasts */
+  .toast-host { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 10px; z-index: 50; }
+  .toast {
+    width: 320px; background: var(--surface-2); border: 1px solid var(--card-border);
+    border-left: 3px solid var(--accent-a); border-radius: 12px; padding: 12px 14px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.45); animation: slideIn .25s cubic-bezier(.2,.9,.3,1.2);
+    position: relative; overflow: hidden;
+  }
+  .toast.error { border-left-color: var(--status-critical); }
+  .toast.warn { border-left-color: var(--status-warning); }
+  .toast-title { font-size: 12.5px; font-weight: 650; margin-bottom: 3px; }
+  .toast-msg { font-size: 11.5px; color: var(--text-secondary); line-height: 1.4; }
+  .toast-bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--accent-a); animation: shrink 6s linear forwards; }
+  @keyframes slideIn { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: translateX(0); } }
+  @keyframes shrink { from { width: 100%; } to { width: 0%; } }
+
+  .empty-hint { color: var(--text-muted); font-size: 12.5px; padding: 14px 4px; }
+  .section-label { font-size: 12px; color: var(--text-secondary); margin: 2px 0 10px; }
+</style>
+</head>
+<body>
+
+<div class="bg-blob a"></div>
+<div class="bg-blob b"></div>
+
+<div class="app">
+  <div class="sidebar">
+    <div class="brand">
+      <div class="brand-icon">⚡</div>
+      <div>
+        <div class="brand-text">MultiGPU Trainer</div>
+        <div class="brand-sub" id="versionTag">v3.0.0</div>
+      </div>
+    </div>
+
+    <div class="nav-item active" data-page="train">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l14 9-14 9V3z"/></svg>
+      Train
+    </div>
+    <div class="nav-item" data-page="monitor">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>
+      Monitor
+    </div>
+    <div class="nav-item" data-page="checkpoints">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 3v18M3 9h18"/></svg>
+      Checkpoints
+    </div>
+    <div class="nav-item" data-page="history">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5M12 7v5l4 2"/></svg>
+      History
+    </div>
+
+    <div class="sidebar-foot">
+      <div class="peer-chip"><span class="dot" id="peerDot"></span><span id="peerText">Peer: checking…</span></div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="page-title" id="pageTitle">Train</div>
+      <div class="badge" id="statusBadge"><span class="dot" id="statusDot"></span><span id="statusText">Idle</span></div>
+    </div>
+
+    <div class="pages">
+
+      <!-- ── TRAIN ─────────────────────────────────────────── -->
+      <div class="page active" id="page-train">
+        <div class="card">
+          <div class="card-title">Script</div>
+          <div class="path-row">
+            <input type="text" id="scriptPath" placeholder="Pick a .py or .ipynb file...">
+            <button class="btn-ghost" onclick="browseScript()">Browse…</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Distributed configuration</div>
+          <div class="grid grid-4">
+            <div class="field"><label class="field-label">Rank</label><input type="text" id="rank" value="0"></div>
+            <div class="field"><label class="field-label">World size</label><input type="text" id="worldSize" value="2"></div>
+            <div class="field"><label class="field-label">Master IP</label><input type="text" id="masterIp" value="192.168.0.102"></div>
+            <div class="field"><label class="field-label">Master port</label><input type="text" id="masterPort" value="29500"></div>
+          </div>
+          <div class="grid grid-4">
+            <div class="field"><label class="field-label">Peer IP (other machine)</label><input type="text" id="peerIp" value="192.168.0.104"></div>
+            <div class="field"><label class="field-label">Gloo ifname</label><input type="text" id="glooIfname" value="eth0"></div>
+            <div class="field"><label class="field-label">WSL distro</label><input type="text" id="wslDistro" value="Ubuntu-24.04"></div>
+            <div class="field"><label class="field-label">Venv python</label><input type="text" id="venvPython" value="/root/ddp_env/bin/python"></div>
+          </div>
+          <div class="field-row">
+            <div class="field" style="flex:2;"><label class="field-label">Extra args</label><input type="text" id="extraArgs" placeholder="--epochs 50 ..."></div>
+            <div class="field" style="flex:1;"><label class="field-label">Cluster token (same on both machines)</label><input type="text" id="clusterToken" value="multigpu"></div>
+            <div class="field" style="flex:0 0 150px;"><label class="field-label">Watchdog (min, 0=off)</label><input type="text" id="watchdogMinutes" value="10"></div>
+          </div>
+          <label class="checkrow"><input type="checkbox" id="autoRestart"> Auto-restart on crash (max 5×)</label>
+          <label class="checkrow"><input type="checkbox" id="notifications" checked> Desktop notifications</label>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; align-items:center; gap:12px;">
+            <button class="btn-primary" id="startBtn" onclick="startTraining()">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+              Start Training
+            </button>
+            <button class="btn-danger" id="stopBtn" onclick="stopTraining()" disabled>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+              Stop
+            </button>
+            <span style="width:14px;"></span>
+            <button class="btn-primary" onclick="startCluster()" title="Starts training here AND on the peer machine in one click">
+              🚀 Start Cluster
+            </button>
+            <button class="btn-danger" onclick="stopCluster()" title="Stops training on both machines">
+              ⏹ Stop Cluster
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Progress</div>
+          <div class="stat-row">
+            <div class="stat"><div class="stat-label">Stage / Epoch</div><div class="stat-value" id="pStage">—</div></div>
+            <div class="stat"><div class="stat-label">Step</div><div class="stat-value" id="pStep">—</div></div>
+            <div class="stat"><div class="stat-label">Speed</div><div class="stat-value" id="pSpeed">—</div></div>
+            <div class="stat"><div class="stat-label">Loss</div><div class="stat-value" id="pLoss">—</div></div>
+            <div class="stat"><div class="stat-label">ETA</div><div class="stat-value" id="pEta">—</div></div>
+          </div>
+          <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+            <div class="card-title" style="margin-bottom:0;">Log</div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn-ghost btn-sm" onclick="copyLog()">⧉ Copy log</button>
+              <button class="btn-ghost btn-sm" onclick="openLogsFolder()">Open logs folder</button>
+            </div>
+          </div>
+          <div class="log-box" id="logBox"></div>
+        </div>
+      </div>
+
+      <!-- ── MONITOR ───────────────────────────────────────── -->
+      <div class="page" id="page-monitor">
+        <div class="grid grid-2">
+          <div class="card">
+            <div class="card-title">This machine</div>
+            <div class="grid grid-2">
+              <div class="chart-wrap"><div class="section-label">GPU util</div><div class="chart-value" id="local_gpu_util-val">—</div><svg class="chart" id="local_gpu_util" height="70"></svg></div>
+              <div class="chart-wrap"><div class="section-label">VRAM used (MB)</div><div class="chart-value" id="local_vram-val">—</div><svg class="chart" id="local_vram" height="70"></svg></div>
+              <div class="chart-wrap"><div class="section-label">RAM used (MB)</div><div class="chart-value" id="local_ram-val">—</div><svg class="chart" id="local_ram" height="70"></svg></div>
+              <div class="chart-wrap"><div class="section-label">CPU load (1m)</div><div class="chart-value" id="local_load-val">—</div><svg class="chart" id="local_load" height="70"></svg></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-title">Peer machine</div>
+            <div class="grid grid-2">
+              <div class="chart-wrap"><div class="section-label">GPU util</div><div class="chart-value" id="peer_gpu_util-val">—</div><svg class="chart" id="peer_gpu_util" height="70"></svg></div>
+              <div class="chart-wrap"><div class="section-label">VRAM used (MB)</div><div class="chart-value" id="peer_vram-val">—</div><svg class="chart" id="peer_vram" height="70"></svg></div>
+              <div class="chart-wrap"><div class="section-label">RAM used (MB)</div><div class="chart-value" id="peer_ram-val">—</div><svg class="chart" id="peer_ram" height="70"></svg></div>
+              <div class="chart-wrap"><div class="section-label">CPU load (1m)</div><div class="chart-value" id="peer_load-val">—</div><svg class="chart" id="peer_load" height="70"></svg></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Iteration speed comparison — sync bottleneck indicator</div>
+          <div class="stat-row" style="margin-bottom:0;">
+            <div class="stat"><div class="stat-label">Local</div><div class="stat-value" id="speedLocal">—</div></div>
+            <div class="stat"><div class="stat-label">Peer</div><div class="stat-value" id="speedPeer">—</div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Training curve</div>
+          <div class="chart-legend">
+            <div class="legend-item"><span class="legend-swatch" style="background:var(--c-red)"></span>Train loss</div>
+            <div class="legend-item"><span class="legend-swatch" style="background:var(--c-aqua)"></span>Val F1</div>
+          </div>
+          <div class="chart-wrap"><svg class="chart" id="lossChart" height="200"></svg></div>
+        </div>
+      </div>
+
+      <!-- ── CHECKPOINTS ───────────────────────────────────── -->
+      <div class="page" id="page-checkpoints">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+            <div class="card-title" style="margin-bottom:0;">Saved checkpoints</div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn-ghost btn-sm" onclick="refreshCheckpoints()">↻ Refresh</button>
+              <button class="btn-ghost btn-sm" onclick="loadCheckpointInfo()">Load info</button>
+            </div>
+          </div>
+          <table>
+            <thead><tr><th>File</th><th>Size</th><th>Modified</th></tr></thead>
+            <tbody id="ckptTableBody"></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <div class="card-title">Details</div>
+          <div class="log-box" id="ckptInfo" style="height:140px;">Select a checkpoint and click "Load info".</div>
+        </div>
+      </div>
+
+      <!-- ── HISTORY ───────────────────────────────────────── -->
+      <div class="page" id="page-history">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+            <div class="card-title" style="margin-bottom:0;">Run history</div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn-ghost btn-sm" onclick="refreshHistory()">↻ Refresh</button>
+              <button class="btn-ghost btn-sm" onclick="exportHistory()">Export…</button>
+            </div>
+          </div>
+          <table>
+            <thead><tr><th>Start</th><th>End</th><th>Rank</th><th>Script</th><th>Exit</th><th>Last loss</th></tr></thead>
+            <tbody id="historyTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<div class="toast-host" id="toastHost"></div>
+
+<script>
+// ── navigation ──────────────────────────────────────────────
+const titles = { train: "Train", monitor: "Monitor", checkpoints: "Checkpoints", history: "History" };
+document.querySelectorAll(".nav-item").forEach(item => {
+  item.addEventListener("click", () => {
+    document.querySelectorAll(".nav-item").forEach(i => i.classList.remove("active"));
+    document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+    item.classList.add("active");
+    const page = item.dataset.page;
+    document.getElementById("page-" + page).classList.add("active");
+    document.getElementById("pageTitle").textContent = titles[page];
+    if (page === "checkpoints") refreshCheckpoints();
+    if (page === "history") refreshHistory();
+  });
+});
+
+// ── tiny line chart (SVG) ───────────────────────────────────
+class LiveChart {
+  constructor(svgId, opts = {}) {
+    this.svg = document.getElementById(svgId);
+    this.maxPoints = opts.maxPoints || 90;
+    this.color = opts.color || "#3987e5";
+    this.fmt = opts.fmt || (v => Math.round(v));
+    this.data = [];
+    this.valueEl = document.getElementById(svgId + "-val");
+    this.unit = opts.unit || "";
+    this._resizeObs = new ResizeObserver(() => this.redraw());
+    this._resizeObs.observe(this.svg);
+    this._buildTooltip();
+  }
+  _buildTooltip() {
+    this.tooltip = document.createElement("div");
+    this.tooltip.className = "chart-tooltip";
+    this.svg.parentElement.style.position = "relative";
+    this.svg.parentElement.appendChild(this.tooltip);
+    this.svg.addEventListener("mousemove", e => this._onHover(e));
+    this.svg.addEventListener("mouseleave", () => { this.tooltip.style.opacity = 0; });
+  }
+  push(value) {
+    if (value === null || value === undefined) return;
+    this.data.push(value);
+    if (this.data.length > this.maxPoints) this.data.shift();
+    if (this.valueEl) this.valueEl.textContent = this.fmt(value) + this.unit;
+    this.redraw();
+  }
+  redraw() {
+    const w = this.svg.clientWidth || 260, h = this.svg.clientHeight || 70;
+    this.svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    this.svg.innerHTML = "";
+    if (this.data.length < 2) return;
+    let lo = Math.min(...this.data), hi = Math.max(...this.data);
+    if (hi - lo < 1e-6) hi = lo + 1;
+    const pad = 6;
+    const pts = this.data.map((v, i) => {
+      const x = (i / (this.data.length - 1)) * w;
+      const y = h - pad - ((v - lo) / (hi - lo)) * (h - pad * 2);
+      return [x, y];
+    });
+    this._pts = pts; this._lo = lo; this._hi = hi;
+
+    const ns = "http://www.w3.org/2000/svg";
+    const areaId = "grad-" + Math.random().toString(36).slice(2);
+    const defs = document.createElementNS(ns, "defs");
+    defs.innerHTML = `<linearGradient id="${areaId}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${this.color}" stop-opacity="0.28"/>
+        <stop offset="100%" stop-color="${this.color}" stop-opacity="0"/></linearGradient>`;
+    this.svg.appendChild(defs);
+
+    const line = pts.map((p, i) => (i === 0 ? "M" : "L") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
+    const area = line + ` L${w},${h} L0,${h} Z`;
+
+    const areaEl = document.createElementNS(ns, "path");
+    areaEl.setAttribute("d", area);
+    areaEl.setAttribute("fill", `url(#${areaId})`);
+    this.svg.appendChild(areaEl);
+
+    const lineEl = document.createElementNS(ns, "path");
+    lineEl.setAttribute("d", line);
+    lineEl.setAttribute("fill", "none");
+    lineEl.setAttribute("stroke", this.color);
+    lineEl.setAttribute("stroke-width", "2");
+    lineEl.setAttribute("stroke-linejoin", "round");
+    lineEl.setAttribute("stroke-linecap", "round");
+    this.svg.appendChild(lineEl);
+
+    const last = pts[pts.length - 1];
+    const dot = document.createElementNS(ns, "circle");
+    dot.setAttribute("cx", last[0]); dot.setAttribute("cy", last[1]); dot.setAttribute("r", 4);
+    dot.setAttribute("fill", this.color);
+    dot.setAttribute("stroke", "#16181c"); dot.setAttribute("stroke-width", "2");
+    this.svg.appendChild(dot);
+
+    this._hoverLine = document.createElementNS(ns, "line");
+    this._hoverLine.setAttribute("y1", 0); this._hoverLine.setAttribute("y2", h);
+    this._hoverLine.setAttribute("stroke", "rgba(255,255,255,0.18)");
+    this._hoverLine.setAttribute("stroke-width", "1");
+    this._hoverLine.style.display = "none";
+    this.svg.appendChild(this._hoverLine);
+  }
+  _onHover(e) {
+    if (!this._pts || this._pts.length < 2) return;
+    const rect = this.svg.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    let idx = Math.round((x / rect.width) * (this._pts.length - 1));
+    idx = Math.max(0, Math.min(this._pts.length - 1, idx));
+    const [px, py] = this._pts[idx];
+    this._hoverLine.style.display = "block";
+    this._hoverLine.setAttribute("x1", px); this._hoverLine.setAttribute("x2", px);
+    this.tooltip.style.opacity = 1;
+    this.tooltip.style.left = Math.min(rect.width - 70, Math.max(0, px + 8)) + "px";
+    this.tooltip.style.top = Math.max(0, py - 28) + "px";
+    this.tooltip.textContent = this.fmt(this.data[idx]) + this.unit;
+  }
+}
+
+class LossChart {
+  constructor(svgId) {
+    this.svg = document.getElementById(svgId);
+    this.train = []; this.val = [];
+    this._resizeObs = new ResizeObserver(() => this.redraw());
+    this._resizeObs.observe(this.svg);
+  }
+  add(trainLoss, valF1) {
+    this.train.push(trainLoss); this.val.push(valF1);
+    this.redraw();
+  }
+  clear() { this.train = []; this.val = []; this.redraw(); }
+  _series(data, w, h, pad) {
+    if (data.length < 1) return [];
+    let lo = Math.min(...data), hi = Math.max(...data);
+    if (hi - lo < 1e-6) hi = lo + 1;
+    return data.map((v, i) => [
+      data.length === 1 ? w / 2 : (i / (data.length - 1)) * w,
+      h - pad - ((v - lo) / (hi - lo)) * (h - pad * 2),
+    ]);
+  }
+  redraw() {
+    const w = this.svg.clientWidth || 560, h = this.svg.clientHeight || 200;
+    this.svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    this.svg.innerHTML = "";
+    if (this.train.length < 1) return;
+    const ns = "http://www.w3.org/2000/svg";
+    const pad = 14;
+    const draw = (pts, color) => {
+      if (pts.length < 2) {
+        if (pts.length === 1) {
+          const dot = document.createElementNS(ns, "circle");
+          dot.setAttribute("cx", pts[0][0]); dot.setAttribute("cy", pts[0][1]); dot.setAttribute("r", 4);
+          dot.setAttribute("fill", color);
+          this.svg.appendChild(dot);
+        }
+        return;
+      }
+      const d = pts.map((p, i) => (i === 0 ? "M" : "L") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
+      const el = document.createElementNS(ns, "path");
+      el.setAttribute("d", d); el.setAttribute("fill", "none");
+      el.setAttribute("stroke", color); el.setAttribute("stroke-width", "2");
+      el.setAttribute("stroke-linejoin", "round"); el.setAttribute("stroke-linecap", "round");
+      this.svg.appendChild(el);
+      const last = pts[pts.length - 1];
+      const dot = document.createElementNS(ns, "circle");
+      dot.setAttribute("cx", last[0]); dot.setAttribute("cy", last[1]); dot.setAttribute("r", 4);
+      dot.setAttribute("fill", color); dot.setAttribute("stroke", "#16181c"); dot.setAttribute("stroke-width", "2");
+      this.svg.appendChild(dot);
+    };
+    draw(this._series(this.train, w, h, pad), "#e66767");
+    draw(this._series(this.val, w, h, pad), "#199e70");
+  }
+}
+
+const charts = {
+  local_gpu_util: new LiveChart("local_gpu_util", { color: "var(--c-aqua)".includes("var") ? "#199e70" : "", unit: "%" }),
+  local_vram: new LiveChart("local_vram", { color: "#d95926", unit: " MB" }),
+  local_ram: new LiveChart("local_ram", { color: "#3987e5", unit: " MB" }),
+  local_load: new LiveChart("local_load", { color: "#9085e9", fmt: v => v.toFixed(2) }),
+  peer_gpu_util: new LiveChart("peer_gpu_util", { color: "#199e70", unit: "%" }),
+  peer_vram: new LiveChart("peer_vram", { color: "#d95926", unit: " MB" }),
+  peer_ram: new LiveChart("peer_ram", { color: "#3987e5", unit: " MB" }),
+  peer_load: new LiveChart("peer_load", { color: "#9085e9", fmt: v => v.toFixed(2) }),
+};
+const lossChart = new LossChart("lossChart");
+
+// ── toasts ──────────────────────────────────────────────────
+function showToast(title, msg, kind) {
+  const host = document.getElementById("toastHost");
+  const el = document.createElement("div");
+  el.className = "toast" + (kind ? " " + kind : "");
+  el.innerHTML = `<div class="toast-title">${title}</div><div class="toast-msg">${msg}</div><div class="toast-bar"></div>`;
+  host.appendChild(el);
+  setTimeout(() => { el.style.transition = "opacity .3s"; el.style.opacity = 0; setTimeout(() => el.remove(), 300); }, 6000);
+}
+
+// ── log ─────────────────────────────────────────────────────
+function appendLog(text, tag) {
+  const box = document.getElementById("logBox");
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  const line = document.createElement("div");
+  line.className = "log-line" + (tag ? " " + tag : "");
+  line.textContent = text;
+  box.appendChild(line);
+  while (box.childElementCount > 2000) box.removeChild(box.firstChild);
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
+// ── status ──────────────────────────────────────────────────
+function setStatus(text, kind) {
+  document.getElementById("statusText").textContent = text;
+  const badge = document.getElementById("statusBadge");
+  badge.className = "badge" + (kind ? " " + kind : "");
+  document.getElementById("statusDot").className = "dot" + (kind === "running" ? " on pulse" : "");
+}
+
+// ── backend bridge helpers ─────────────────────────────────
+function cfgFromForm() {
+  return {
+    script_path: document.getElementById("scriptPath").value.trim(),
+    rank: document.getElementById("rank").value.trim(),
+    world_size: document.getElementById("worldSize").value.trim(),
+    master_ip: document.getElementById("masterIp").value.trim(),
+    master_port: document.getElementById("masterPort").value.trim(),
+    peer_ip: document.getElementById("peerIp").value.trim(),
+    gloo_ifname: document.getElementById("glooIfname").value.trim(),
+    wsl_distro: document.getElementById("wslDistro").value.trim(),
+    venv_python: document.getElementById("venvPython").value.trim(),
+    extra_args: document.getElementById("extraArgs").value.trim(),
+    cluster_token: document.getElementById("clusterToken").value.trim(),
+    watchdog_minutes: document.getElementById("watchdogMinutes").value.trim(),
+    auto_restart: document.getElementById("autoRestart").checked,
+    notifications: document.getElementById("notifications").checked,
+  };
+}
+function applyCfgToForm(cfg) {
+  document.getElementById("scriptPath").value = cfg.script_path || "";
+  document.getElementById("rank").value = cfg.rank || "0";
+  document.getElementById("worldSize").value = cfg.world_size || "2";
+  document.getElementById("masterIp").value = cfg.master_ip || "";
+  document.getElementById("masterPort").value = cfg.master_port || "";
+  document.getElementById("peerIp").value = cfg.peer_ip || "";
+  document.getElementById("glooIfname").value = cfg.gloo_ifname || "";
+  document.getElementById("wslDistro").value = cfg.wsl_distro || "";
+  document.getElementById("venvPython").value = cfg.venv_python || "";
+  document.getElementById("extraArgs").value = cfg.extra_args || "";
+  document.getElementById("clusterToken").value = cfg.cluster_token || "multigpu";
+  document.getElementById("watchdogMinutes").value = cfg.watchdog_minutes || "10";
+  document.getElementById("autoRestart").checked = !!cfg.auto_restart;
+  document.getElementById("notifications").checked = cfg.notifications !== false;
+}
+
+async function browseScript() {
+  const path = await pywebview.api.browse_script();
+  if (path) document.getElementById("scriptPath").value = path;
+}
+async function startTraining() {
+  const res = await pywebview.api.start_training(cfgFromForm());
+  if (res && res.error) { showToast("Cannot start", res.error, "error"); return; }
+  document.getElementById("startBtn").disabled = true;
+  document.getElementById("stopBtn").disabled = false;
+}
+async function stopTraining() {
+  await pywebview.api.stop_training();
+}
+async function startCluster() {
+  const res = await pywebview.api.start_cluster(cfgFromForm());
+  if (res && res.error) { showToast("Cannot start cluster", res.error, "error"); return; }
+  if (res && res.warn) { showToast("Partial start", res.warn, "warn"); }
+  else { showToast("Cluster started", "Training launched on this machine and the peer.", ""); }
+  document.getElementById("startBtn").disabled = true;
+  document.getElementById("stopBtn").disabled = false;
+}
+async function stopCluster() {
+  const res = await pywebview.api.stop_cluster(cfgFromForm());
+  if (res && res.warn) showToast("Partial stop", res.warn, "warn");
+  else showToast("Cluster stopped", "Both machines told to stop.", "");
+}
+async function refreshCheckpoints() {
+  const rows = await pywebview.api.list_checkpoints(cfgFromForm());
+  const body = document.getElementById("ckptTableBody");
+  body.innerHTML = "";
+  if (!rows || !rows.length) {
+    body.innerHTML = `<tr><td colspan="3" class="empty-hint">No checkpoints found yet.</td></tr>`;
+    return;
+  }
+  rows.forEach(r => {
+    const tr = document.createElement("tr");
+    tr.className = "row";
+    tr.dataset.path = r.path;
+    tr.innerHTML = `<td>${r.name}</td><td>${r.size}</td><td>${r.modified}</td>`;
+    tr.onclick = () => {
+      document.querySelectorAll("#ckptTableBody tr").forEach(x => x.classList.remove("selected"));
+      tr.classList.add("selected");
+    };
+    body.appendChild(tr);
+  });
+}
+async function loadCheckpointInfo() {
+  const sel = document.querySelector("#ckptTableBody tr.selected");
+  if (!sel) { showToast("Pick one", "Select a checkpoint row first.", "warn"); return; }
+  document.getElementById("ckptInfo").textContent = "Loading…";
+  const info = await pywebview.api.load_checkpoint_info(sel.dataset.path, cfgFromForm());
+  document.getElementById("ckptInfo").textContent = info;
+}
+async function refreshHistory() {
+  const rows = await pywebview.api.get_history();
+  const body = document.getElementById("historyTableBody");
+  body.innerHTML = "";
+  if (!rows || !rows.length) {
+    body.innerHTML = `<tr><td colspan="6" class="empty-hint">No runs recorded yet.</td></tr>`;
+    return;
+  }
+  rows.slice().reverse().forEach(r => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${r.start}</td><td>${r.end}</td><td>${r.rank}</td><td>${r.script}</td><td>${r.exit_code}</td><td>${r.last_loss || "—"}</td>`;
+    body.appendChild(tr);
+  });
+}
+async function exportHistory() {
+  const res = await pywebview.api.export_history();
+  if (res) showToast("Exported", res, "");
+}
+async function copyLog() {
+  const text = document.getElementById("logBox").innerText;
+  if (!text.trim()) { showToast("Nothing to copy", "The log is empty.", "warn"); return; }
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast("Copied", "Log copied to clipboard.", "");
+  } catch (e) {
+    try {
+      const ok = await pywebview.api.copy_to_clipboard(text);
+      showToast(ok ? "Copied" : "Copy failed", ok ? "Log copied to clipboard." : "Could not access the clipboard.", ok ? "" : "error");
+    } catch (e2) {
+      showToast("Copy failed", "Update the app to the latest version for clipboard support.", "error");
+    }
+  }
+}
+async function openLogsFolder() {
+  try { await pywebview.api.open_logs_folder(); }
+  catch (e) { showToast("Unavailable", "Update the app to the latest version.", "warn"); }
+}
+
+// ── functions Python calls into (pushed updates) ────────────
+window.onLogLine = function (text, tag) { appendLog(text, tag); };
+window.onBatch = function (payload) {
+  if (payload.lines && payload.lines.length) {
+    const box = document.getElementById("logBox");
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    const frag = document.createDocumentFragment();
+    for (const [text, tag] of payload.lines) {
+      const line = document.createElement("div");
+      line.className = "log-line" + (tag ? " " + tag : "");
+      line.textContent = text;
+      frag.appendChild(line);
+    }
+    box.appendChild(frag);
+    while (box.childElementCount > 2000) box.removeChild(box.firstChild);
+    if (atBottom) box.scrollTop = box.scrollHeight;
+  }
+  if (payload.progress) window.onProgress(payload.progress);
+};
+window.onProgress = function (p) {
+  document.getElementById("pStage").textContent = p.stage || "—";
+  document.getElementById("pStep").textContent = p.step || "—";
+  document.getElementById("pSpeed").textContent = p.speed || "—";
+  if (p.loss) document.getElementById("pLoss").textContent = p.loss;
+  document.getElementById("pEta").textContent = p.eta || "—";
+  document.getElementById("progressFill").style.width = (p.pct || 0) + "%";
+};
+window.onEpoch = function (trainLoss, valF1) { lossChart.add(trainLoss, valF1); };
+window.onStatus = function (text, kind) {
+  setStatus(text, kind);
+  document.getElementById("startBtn").disabled = (kind === "running");
+  document.getElementById("stopBtn").disabled = (kind !== "running");
+};
+window.onToast = function (title, msg, kind) { showToast(title, msg, kind); };
+window.onPeer = function (text, on) {
+  document.getElementById("peerText").textContent = text;
+  document.getElementById("peerDot").className = "dot" + (on ? " on" : "");
+};
+window.onStats = function (scope, key, value) {
+  const c = charts[scope + "_" + key];
+  if (c) c.push(value);
+};
+window.onSpeedCompare = function (local, peer) {
+  document.getElementById("speedLocal").textContent = local || "—";
+  document.getElementById("speedPeer").textContent = peer || "—";
+};
+window.resetProgress = function () {
+  ["pStage", "pStep", "pSpeed", "pLoss", "pEta"].forEach(id => document.getElementById(id).textContent = "—");
+  document.getElementById("progressFill").style.width = "0%";
+};
+window.clearLoss = function () { lossChart.clear(); };
+window.clearLog = function () { document.getElementById("logBox").innerHTML = ""; };
+
+// ── init: pull saved config once pywebview is ready ─────────
+window.addEventListener("pywebviewready", async () => {
+  const cfg = await pywebview.api.get_config();
+  applyCfgToForm(cfg);
+  const ver = await pywebview.api.get_version();
+  document.getElementById("versionTag").textContent = "v" + ver;
+  refreshHistory();
+});
+</script>
+</body>
+</html>
