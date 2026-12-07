@@ -2,10 +2,13 @@
 
 
 a = Analysis(
-    ['trainer_gui.py'],
-    pathex=[],
+    ['../run.py'],
+    pathex=['../src'],
     binaries=[],
-    datas=[('trainer_gui.html', '.'), ('trainer_icon.ico', '.')],
+    datas=[
+        ('../src/multigpu_trainer/ui/index.html', 'ui'),
+        ('../assets/trainer_icon.ico', 'assets'),
+    ],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
@@ -35,5 +38,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=['trainer_icon.ico'],
+    icon=['../assets/trainer_icon.ico'],
 )

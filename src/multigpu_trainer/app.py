@@ -42,12 +42,17 @@ import webview
 
 APP_VERSION = "3.3.1"
 STATS_PORT = 29600
-BASE_DIR = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent
-RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", BASE_DIR))
+IS_FROZEN = getattr(sys, "frozen", False)
+BASE_DIR = Path(sys.executable).parent if IS_FROZEN else Path(__file__).resolve().parents[2]
+RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 CONFIG_PATH = BASE_DIR / "trainer_gui_config.json"
 LOG_DIR = BASE_DIR / "trainer_gui_logs"
 HISTORY_CSV = BASE_DIR / "trainer_gui_history.csv"
-HTML_PATH = BASE_DIR / "trainer_gui.html" if (BASE_DIR / "trainer_gui.html").exists() else RESOURCE_DIR / "trainer_gui.html"
+HTML_PATH = (
+    RESOURCE_DIR / "ui" / "index.html"
+    if (RESOURCE_DIR / "ui" / "index.html").exists()
+    else BASE_DIR / "src" / "multigpu_trainer" / "ui" / "index.html"
+)
 MAX_AUTO_RESTARTS = 5
 
 DEFAULTS = {
