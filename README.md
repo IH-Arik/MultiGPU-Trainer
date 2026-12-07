@@ -9,6 +9,10 @@ Turn two everyday Windows machines (for example, a **desktop PC** and a **gaming
 
 > **বাংলা গাইড:** বাংলায় সেটআপ নির্দেশনার জন্য [docs/README.bn.md](docs/README.bn.md) দেখুন।
 
+<p align="center">
+  <img src="assets/gui_preview.png" alt="MultiGPU Trainer Desktop GUI" width="900">
+</p>
+
 ---
 
 ## Table of Contents
@@ -348,6 +352,7 @@ MultiGPU-Trainer/
 │       ├── app.py
 │       └── ui/index.html
 ├── assets/
+│   ├── gui_preview.png
 │   └── trainer_icon.ico
 ├── scripts/
 │   ├── start_master.ps1 / .bat
