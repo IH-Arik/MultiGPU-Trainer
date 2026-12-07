@@ -490,6 +490,8 @@ class Api:
         # unicode intact but then leaks the BOM into the clipboard text.
         try:
             import tempfile
+import utils.transport
+import utils.session
             with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".txt",
                                               delete=False) as f:
                 f.write(text)
