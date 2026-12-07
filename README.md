@@ -13,6 +13,7 @@ Turn two everyday Windows machines (for example, a **desktop PC** and a **gaming
 
 ## Table of Contents
 
+- [Introduction](#introduction)
 - [Features](#features)
 - [How It Works](#how-it-works)
 - [Prerequisites](#prerequisites)
@@ -30,6 +31,19 @@ Turn two everyday Windows machines (for example, a **desktop PC** and a **gaming
 - [Project Structure](#project-structure)
 - [Security Note](#security-note)
 - [Contributing & License](#contributing--license)
+
+---
+
+## Introduction
+
+Training modern deep learning models on a single consumer GPU is often slow and memory-constrained—yet many students, researchers, and independent developers already have a **second GPU sitting idle** in another Windows machine on the same home Wi-Fi or LAN (such as a gaming laptop alongside a desktop PC).
+
+Setting up multi-node **PyTorch DistributedDataParallel (DDP)** across Windows and WSL2 manually is notoriously tedious: you have to juggle `MASTER_ADDR`, `MASTER_PORT`, and `GLOO_SOCKET_IFNAME` environment variables, launch matching commands on both machines, watch two separate terminals for crashes or stalls, and keep checkpoints organized.
+
+**MultiGPU Trainer** removes that friction. It wraps Windows + WSL2 distributed training into a clean, lightweight desktop application so you can:
+- **Pool two everyday consumer GPUs** (even different models, e.g., an RTX desktop + an RTX laptop) over your existing LAN or Wi-Fi—no cloud bills or Linux-only SLURM cluster required.
+- **Launch and monitor both nodes from one screen** with one-click cluster start/stop, live GPU/VRAM/RAM telemetry, and automatic `.ipynb` notebook flattening.
+- **Train reliably overnight** with built-in stall detection, crash auto-restart, per-run log archives, and run history tracking.
 
 ---
 
