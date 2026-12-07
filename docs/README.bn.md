@@ -2,7 +2,7 @@
 
 এই প্রজেক্টটি ব্যবহার করে আপনি একই ওয়াইফাই বা লোকাল নেটওয়ার্কে থাকা দুটি উইন্ডোজ পিসি (যেমন: আপনার মূল পিসি এবং ল্যাপটপ) একসাথে কানেক্ট করে PyTorch দিয়ে ডিস্ট্রিবিউটেড মডেল ট্রেন করতে পারবেন।
 
-> **English Documentation:** Full GUI documentation and features are available in [README.md](README.md).
+> **English Documentation:** Full GUI documentation and features are available in [README.md](../README.md).
 
 ---
 
@@ -30,12 +30,12 @@
 
 ১. **আপনার মূল পিসিতে (Master PC) রান করুন:**
    ```bash
-   python ping_test.py --mode master --port 29500
+   python examples/ping_test.py --mode master --port 29500
    ```
 
 ২. **আপনার ল্যাপটপে (Worker / Laptop) রান করুন:**
    ```bash
-   python ping_test.py --mode laptop --ip 192.168.1.100 --port 29500
+   python examples/ping_test.py --mode laptop --ip 192.168.1.100 --port 29500
    ```
 
 **সাফল্য:** ল্যাপটপে `Connection SUCCESSFUL!` মেসেজ এলে নেটওয়ার্ক কানেকশন সম্পূর্ণ ঠিক আছে।
@@ -45,17 +45,17 @@
 ## ধাপ ৩: GUI বা CLI দিয়ে ডিস্ট্রিবিউটেড ট্রেনিং রান করা
 
 ### GUI দিয়ে (সহজ পদ্ধতি):
-উভয় পিসিতে `python trainer_gui.py` (অথবা `MultiGPUTrainer.exe`) ওপেন করুন, মাস্টার পিসিতে `Rank 0` এবং ল্যাপটপে `Rank 1` সিলেক্ট করে Master IP বসিয়ে **Start** চাপুন।
+উভয় পিসিতে `python run.py` (অথবা `MultiGPUTrainer.exe`) ওপেন করুন, মাস্টার পিসিতে `Rank 0` এবং ল্যাপটপে `Rank 1` সিলেক্ট করে Master IP বসিয়ে **Start** চাপুন।
 
 ### CLI ডেমো স্ক্রিপ্ট দিয়ে:
 ১. **মূল পিসিতে (Master PC - Rank 0):**
    ```bash
-   python ddp_train_wifi.py --rank 0 --world_size 2 --master_ip 192.168.1.100 --master_port 29500 --gloo_ifname "Ethernet"
+   python examples/ddp_train_wifi.py --rank 0 --world_size 2 --master_ip 192.168.1.100 --master_port 29500 --gloo_ifname "Ethernet"
    ```
 
 ২. **ল্যাপটপে (Worker - Rank 1):**
    ```bash
-   python ddp_train_wifi.py --rank 1 --world_size 2 --master_ip 192.168.1.100 --master_port 29500 --gloo_ifname "Wi-Fi"
+   python examples/ddp_train_wifi.py --rank 1 --world_size 2 --master_ip 192.168.1.100 --master_port 29500 --gloo_ifname "Wi-Fi"
    ```
 
 ### গুরুত্বপূর্ণ টিপস:

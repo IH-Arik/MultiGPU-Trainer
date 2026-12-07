@@ -12,7 +12,7 @@ Thank you for your interest in contributing to **MultiGPU Trainer**!
    ```bash
    pip install -r requirements.txt
    ```
-3. **Make your changes** cleanly and test them locally (`python trainer_gui.py`).
+3. **Make your changes** cleanly and test them locally (`python run.py`).
 4. **Keep commits focused** using clear messages (e.g., `feat: ...`, `fix: ...`, `docs: ...`).
 5. **Open a Pull Request** describing what changed and why.
 
