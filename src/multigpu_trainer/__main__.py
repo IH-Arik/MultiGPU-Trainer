@@ -1,5 +1,6 @@
 """Allow launching via `python -m multigpu_trainer`."""
 
+import utils.session
 from .app import main
 
 if __name__ == "__main__":

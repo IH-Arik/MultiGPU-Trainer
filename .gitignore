@@ -28,7 +28,6 @@ projects/
 train_distributed.py
 
 # IDE, editor & AI assistant configs
-.vscode/
 .idea/
 .cursor/
 .agents/
@@ -42,8 +41,8 @@ LAPTOP_AGENT_GUIDE.md
 MASTER_AGENT_GUIDE.md
 
 # Environment & OS files
-.env
-.env.*
 Thumbs.db
 Desktop.ini
 .DS_Store
+config.bat
+node_modules
