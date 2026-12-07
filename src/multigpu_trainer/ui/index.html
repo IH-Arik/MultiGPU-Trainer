@@ -283,7 +283,7 @@
       <div class="brand-icon">⚡</div>
       <div>
         <div class="brand-text">MultiGPU Trainer</div>
-        <div class="brand-sub" id="versionTag">v3.0.0</div>
+        <div class="brand-sub" id="versionTag">v3.3.1</div>
       </div>
     </div>
 
@@ -332,18 +332,18 @@
           <div class="grid grid-4">
             <div class="field"><label class="field-label">Rank</label><input type="text" id="rank" value="0"></div>
             <div class="field"><label class="field-label">World size</label><input type="text" id="worldSize" value="2"></div>
-            <div class="field"><label class="field-label">Master IP</label><input type="text" id="masterIp" value="192.168.0.102"></div>
+            <div class="field"><label class="field-label">Master IP</label><input type="text" id="masterIp" value="192.168.1.100"></div>
             <div class="field"><label class="field-label">Master port</label><input type="text" id="masterPort" value="29500"></div>
           </div>
           <div class="grid grid-4">
-            <div class="field"><label class="field-label">Peer IP (other machine)</label><input type="text" id="peerIp" value="192.168.0.104"></div>
+            <div class="field"><label class="field-label">Peer IP (other machine)</label><input type="text" id="peerIp" value="192.168.1.101"></div>
             <div class="field"><label class="field-label">Gloo ifname</label><input type="text" id="glooIfname" value="eth0"></div>
             <div class="field"><label class="field-label">WSL distro</label><input type="text" id="wslDistro" value="Ubuntu-24.04"></div>
             <div class="field"><label class="field-label">Venv python</label><input type="text" id="venvPython" value="/root/ddp_env/bin/python"></div>
           </div>
           <div class="field-row">
             <div class="field" style="flex:2;"><label class="field-label">Extra args</label><input type="text" id="extraArgs" placeholder="--epochs 50 ..."></div>
-            <div class="field" style="flex:1;"><label class="field-label">Cluster token (same on both machines)</label><input type="text" id="clusterToken" value="multigpu"></div>
+            <div class="field" style="flex:1;"><label class="field-label">Cluster token (same on both machines)</label><input type="text" id="clusterToken" value="change-me"></div>
             <div class="field" style="flex:0 0 150px;"><label class="field-label">Watchdog (min, 0=off)</label><input type="text" id="watchdogMinutes" value="10"></div>
           </div>
           <label class="checkrow"><input type="checkbox" id="autoRestart"> Auto-restart on crash (max 5×)</label>
@@ -721,7 +721,7 @@ function applyCfgToForm(cfg) {
   document.getElementById("wslDistro").value = cfg.wsl_distro || "";
   document.getElementById("venvPython").value = cfg.venv_python || "";
   document.getElementById("extraArgs").value = cfg.extra_args || "";
-  document.getElementById("clusterToken").value = cfg.cluster_token || "multigpu";
+  document.getElementById("clusterToken").value = cfg.cluster_token || "change-me";
   document.getElementById("watchdogMinutes").value = cfg.watchdog_minutes || "10";
   document.getElementById("autoRestart").checked = !!cfg.auto_restart;
   document.getElementById("notifications").checked = cfg.notifications !== false;
