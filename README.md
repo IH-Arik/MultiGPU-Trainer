@@ -5,7 +5,7 @@
 [![Platform](https://img.shields.io/badge/platform-Windows%20%2B%20WSL2-0078D6.svg)](#prerequisites)
 [![Python](https://img.shields.io/badge/python-3.10%2B-yellow.svg)](requirements.txt)
 
-Turn two everyday Windows machines (for example, a **desktop PC** and a **gaming laptop**) into a **2-node PyTorch DistributedDataParallel (DDP)** training cluster over **LAN or Wi-Fi**—controlled from a single desktop GUI (`pywebview` + HTML/CSS/JS) with **one-click cluster launch**, live dual-node GPU telemetry, and automatic `.ipynb` support.
+**No cloud bills, no SLURM, no SSH headaches** — turn your Windows desktop PC and gaming laptop into a **local 2-node PyTorch DistributedDataParallel (DDP)** training cluster over **LAN or Wi-Fi** with a lightweight desktop GUI, **one-click cluster launch**, live dual-node GPU telemetry, and automatic `.ipynb` support.
 
 > **বাংলা গাইড:** বাংলায় সেটআপ নির্দেশনার জন্য [docs/README.bn.md](docs/README.bn.md) দেখুন।
 
@@ -48,6 +48,15 @@ Setting up multi-node **PyTorch DistributedDataParallel (DDP)** across Windows a
 - **Pool two everyday consumer GPUs** (even different models, e.g., an RTX desktop + an RTX laptop) over your existing LAN or Wi-Fi—no cloud bills or Linux-only SLURM cluster required.
 - **Launch and monitor both nodes from one screen** with one-click cluster start/stop, live GPU/VRAM/RAM telemetry, and automatic `.ipynb` notebook flattening.
 - **Train reliably overnight** with built-in stall detection, crash auto-restart, per-run log archives, and run history tracking.
+
+### How It Compares
+
+| Approach | Cost | Setup Effort | Windows + WSL2 GUI | Live Dual-Node Telemetry | 100% Offline / Local |
+| :--- | :--- | :--- | :---: | :---: | :---: |
+| **MultiGPU Trainer** | **Free (MIT)** | **Low** | **Yes** | **Yes** | **Yes** |
+| Cloud GPUs (Colab Pro, RunPod, Lambda) | Paid / Hourly | Medium | Web | Partial | No |
+| Enterprise Orchestrators (SLURM, Run:ai, Ray) | Free / Paid | High (Linux) | No | Separate tool | Varies |
+| Manual `torchrun` + SSH + `nvidia-smi` | Free | High / Tedious | No | Manual terminals | Yes |
 
 ---
 
